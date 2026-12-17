@@ -35,11 +35,16 @@ That automatically:
   bash launch_collaborator_delta.sh
   ```
 - **If `/work/nvme/bjue/lfernandezsarmiento/imagenet_fast` is not readable from your account:**
-  Pack any ImageNet-1K ImageFolder (`train/` + `val/`) once into your scratch directory (~15 min):
+  Run `setup_imagenet_data.sh` once (~15 min) from either a local ImageNet ImageFolder (`train/` + `val/`) or directly from HuggingFace (`ILSVRC/imagenet-1k`):
   ```bash
-  /sw/rh9.4/user/python/conda-env/pytorch-2.12.1-cu130/bin/python pack_nvme.py \
-      --src /path/to/imagenet --out /scratch/$ACCOUNT/$USER/imagenet_fast
-  DATA_DIR=/scratch/$ACCOUNT/$USER/imagenet_fast bash launch_collaborator_delta.sh
+  # Option A: existing ImageFolder
+  SRC=/path/to/imagenet bash setup_imagenet_data.sh
+
+  # Option B: download & pack directly from HuggingFace
+  HF_TOKEN=hf_... bash setup_imagenet_data.sh
+
+  # Then launch with the printed DATA_DIR:
+  DATA_DIR=/path/to/your/imagenet_fast WANDB_API_KEY="<key-from-lucas>" bash launch_collaborator_delta.sh
   ```
 
 ## Check Progress & Share Results Back

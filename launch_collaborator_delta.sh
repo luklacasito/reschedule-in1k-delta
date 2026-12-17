@@ -46,9 +46,12 @@ export WANDB_PROJECT="${WANDB_PROJECT:-imagenet1k-deits-residual-gates}"
 
 if [[ ! -f "$DATA_DIR/READY.json" ]]; then
     echo "WARNING: $DATA_DIR/READY.json is not readable from your account right now."
-    echo "Either ask Lucas to grant read access / add you to bjue, OR pack ImageNet first:"
-    echo "  python3 pack_nvme.py --src /path/to/imagenet_imagefolder --out \$SCRATCH/imagenet_fast"
-    echo "  DATA_DIR=\$SCRATCH/imagenet_fast ACCOUNT=$ACCOUNT bash launch_collaborator_delta.sh"
+    echo "Run setup_imagenet_data.sh once to pack ImageNet (~15 min):"
+    echo "  SRC=/path/to/imagenet DATA_DIR=/work/nvme/<acct>/\$USER/imagenet_fast bash setup_imagenet_data.sh"
+    echo "  # OR from HuggingFace:"
+    echo "  HF_TOKEN=hf_... DATA_DIR=/work/nvme/<acct>/\$USER/imagenet_fast bash setup_imagenet_data.sh"
+    echo "Then launch with:"
+    echo "  DATA_DIR=/work/nvme/<acct>/\$USER/imagenet_fast WANDB_API_KEY=\"<key>\" bash launch_collaborator_delta.sh"
     exit 1
 fi
 
