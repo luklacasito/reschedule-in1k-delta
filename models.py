@@ -592,7 +592,8 @@ def init_wandb_run(project: str, run_id: str, name: str, config: Dict[str, objec
         import wandb
         os.environ.setdefault("WANDB_SILENT", "true")
         return wandb.init(
-            project=project,
+            entity=os.environ.get("WANDB_ENTITY") or None,
+            project=os.environ.get("WANDB_PROJECT") or project,
             id=run_id,
             name=name,
             resume="allow",

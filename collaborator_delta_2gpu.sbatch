@@ -44,11 +44,15 @@ if [[ ! -f "$DATA_DIR/READY.json" ]]; then
     exit 1
 fi
 
-# Default collaborator target queue: non-overlapping L=36 s0 + L=24 s1/s2 seeds
-export COLLAB_TARGETS="${COLLAB_TARGETS:-d36_unit_uniform:0:100,d36_gamma_cap:0:100,d36_gamma_cap_rev:0:100,d36_skip375_iso160:0:160,d36_skip375_rev:0:100,d24_unit_uniform:1:100,d24_uniform:1:100,d24_gamma_cap:1:100,d24_gamma_cap_rev:1:100,d24_skip375_iso160:1:160,d24_unit_uniform:2:100,d24_uniform:2:100,d24_gamma_cap:2:100,d24_gamma_cap_rev:2:100,d24_skip375_iso160:2:160}"
+# Priority 1: L=36 s0 (non-overlapping with d36_uniform-s0)
+# Priority 2: L=24 s1 & s2 (n=3)
+# Priority 3: L=36 s1 & s2 (n=3)
+export COLLAB_TARGETS="${COLLAB_TARGETS:-d36_unit_uniform:0:100,d36_gamma_cap:0:100,d36_gamma_cap_rev:0:100,d36_skip375_iso160:0:160,d36_skip375_rev:0:100,d24_unit_uniform:1:100,d24_uniform:1:100,d24_gamma_cap:1:100,d24_gamma_cap_rev:1:100,d24_skip375_iso160:1:160,d24_unit_uniform:2:100,d24_uniform:2:100,d24_gamma_cap:2:100,d24_gamma_cap_rev:2:100,d24_skip375_iso160:2:160,d36_unit_uniform:1:100,d36_uniform:1:100,d36_gamma_cap:1:100,d36_gamma_cap_rev:1:100,d36_skip375_iso160:1:160,d36_unit_uniform:2:100,d36_uniform:2:100,d36_gamma_cap:2:100,d36_gamma_cap_rev:2:100,d36_skip375_iso160:2:160}"
 
-# Disable W&B only if no credentials are configured, so batch jobs never block on login
+# Stream to Lucas's W&B project if WANDB_API_KEY (or ~/.netrc) is present; otherwise disable cleanly
 unset WANDB_SERVICE WANDB_RUN_ID WANDB_RESUME
+export WANDB_ENTITY="${WANDB_ENTITY:-llama2cmu}"
+export WANDB_PROJECT="${WANDB_PROJECT:-imagenet1k-deits-residual-gates}"
 if [[ -z "${WANDB_API_KEY:-}" ]] && ! grep -q "api.wandb.ai" "$HOME/.netrc" 2>/dev/null; then
     export WANDB_MODE=disabled
 fi
