@@ -431,7 +431,7 @@ def train_arm_ddp(
             v2.CutMix(alpha=1.0, num_classes=1000),
         ])
 
-        if start_epoch == 0 and arm in ("uniform", "d24_uniform"):
+        if start_epoch == 0 and arm in ("uniform", "d24_uniform", "d36_uniform", "d24_unit_uniform", "d36_unit_uniform"):
             if is_main:
                 try:
                     record_in1k_gate_hessian(
@@ -516,7 +516,7 @@ def train_arm_ddp(
                         diag_path.write_text(json.dumps(diag_hist, indent=2))
                     except Exception as diag_exc:
                         print(f"[diag] ep={ep_num} skipped: {diag_exc!r}", flush=True)
-                if arm in ("uniform", "d24_uniform") and ep_num in HESSIAN_EPOCHS:
+                if arm in ("uniform", "d24_uniform", "d36_uniform", "d24_unit_uniform", "d36_unit_uniform") and ep_num in HESSIAN_EPOCHS:
                     try:
                         record_in1k_gate_hessian(
                             raw_model, val_ds, mean_t, std_t, run_dir, arm, seed, epoch=ep_num
