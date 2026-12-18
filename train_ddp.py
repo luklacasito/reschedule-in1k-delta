@@ -154,11 +154,43 @@ def _is_lock_free(lock_path: Path) -> bool:
         fp.close()
 
 
+def _is_claimed_remotely_on_wandb(arm: str, seed: int, run_root: Path) -> bool:
+    """Return True if another account/machine already started or finished this run on W&B.
+
+    If a local recovery.pt already exists in run_root, we own this run locally and
+    must resume it (return False). Otherwise, check W&B for deterministic run_id
+    `in1k_{arm}_s{seed}` so two independent accounts never duplicate each other's work.
+    """
+    if (run_root / f"{arm}-s{seed}" / "recovery.pt").is_file():
+        return False
+    if os.environ.get("WANDB_MODE", "").lower() == "disabled":
+        return False
+    if os.environ.get("DISABLE_WANDB_CLAIM_CHECK", "0") == "1":
+        return False
+    try:
+        import wandb
+
+        entity = os.environ.get("WANDB_ENTITY", "llama2cmu")
+        project = os.environ.get("WANDB_PROJECT", "imagenet1k-deits-residual-gates")
+        run_id = f"in1k_{arm}_s{seed}"
+        api = wandb.Api(timeout=10)
+        run = api.run(f"{entity}/{project}/{run_id}")
+        # If the run exists on W&B and wasn't created locally, another machine owns it.
+        state = getattr(run, "state", "unknown")
+        print(f"[wandb-claim] Skipping {arm}-s{seed}: already claimed on W&B ({entity}/{project}/{run_id}, state={state})", flush=True)
+        return True
+    except Exception:
+        # Run does not exist (404) or W&B unreachable -> treat as unclaimed.
+        return False
+
+
 def _select_aged_reroute_target(run_root: Path):
     """Return (target_tuple_or_None, all_targets_complete)."""
     all_done = True
     for t_arm, t_seed, t_epochs in _get_reroute_targets():
         if (run_root / f"{t_arm}-s{t_seed}" / "complete.json").is_file():
+            continue
+        if _is_claimed_remotely_on_wandb(t_arm, t_seed, run_root):
             continue
         all_done = False
         if _is_lock_free(run_root / "locks" / f"{t_arm}-s{t_seed}.lock"):
