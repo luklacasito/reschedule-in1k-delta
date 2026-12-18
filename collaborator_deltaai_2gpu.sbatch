@@ -42,10 +42,10 @@ if [[ ! -f "$DATA_DIR/READY.json" ]]; then
     exit 1
 fi
 
-# Priority 1: L=36 s0 (non-overlapping with d36_uniform-s0)
-# Priority 2: L=24 s1 & s2 (n=3)
-# Priority 3: L=36 s1 & s2 (n=3)
-export COLLAB_TARGETS="${COLLAB_TARGETS:-d36_unit_uniform:0:100,d36_gamma_cap:0:100,d36_gamma_cap_rev:0:100,d36_skip375_iso160:0:160,d36_skip375_rev:0:100,d24_unit_uniform:1:100,d24_uniform:1:100,d24_gamma_cap:1:100,d24_gamma_cap_rev:1:100,d24_skip375_iso160:1:160,d24_unit_uniform:2:100,d24_uniform:2:100,d24_gamma_cap:2:100,d24_gamma_cap_rev:2:100,d24_skip375_iso160:2:160,d36_unit_uniform:1:100,d36_uniform:1:100,d36_gamma_cap:1:100,d36_gamma_cap_rev:1:100,d36_skip375_iso160:1:160,d36_unit_uniform:2:100,d36_uniform:2:100,d36_gamma_cap:2:100,d36_gamma_cap_rev:2:100,d36_skip375_iso160:2:160}"
+# Priority 1: Untouched L=24 s2 (completes L=24 n=3) + L=24 skip375_rev s1/s2
+# Priority 2: Untouched L=36 s1 & s2 (completes L=36 n=3)
+# Priority 3: Remaining L=12 n=3 seeds (automatic W&B claim check also skips anything started elsewhere)
+export COLLAB_TARGETS="${COLLAB_TARGETS:-d24_unit_uniform:2:100,d24_uniform:2:100,d24_gamma_cap:2:100,d24_gamma_cap_rev:2:100,d24_skip375_iso160:2:160,d24_skip375_rev:1:100,d24_skip375_rev:2:100,d36_unit_uniform:1:100,d36_uniform:1:100,d36_gamma_cap:1:100,d36_gamma_cap_rev:1:100,d36_skip375_iso160:1:160,d36_skip375_rev:1:100,d36_unit_uniform:2:100,d36_uniform:2:100,d36_gamma_cap:2:100,d36_gamma_cap_rev:2:100,d36_skip375_iso160:2:160,d36_skip375_rev:2:100,skip25_iso133:2:133,skip25:2:100,skip25_rev:1:100,skip25_rev:2:100,gamma_cap_rev:1:100,gamma_cap_rev:2:100}"
 
 # Stream to Lucas's W&B project if WANDB_API_KEY (or ~/.netrc) is present; otherwise disable cleanly
 unset WANDB_SERVICE WANDB_RUN_ID WANDB_RESUME
