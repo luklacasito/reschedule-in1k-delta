@@ -85,6 +85,20 @@ def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int
             gates_m=[1.0] * depth,
         )
 
+    if arm == "layerscale":
+        # Standard CaiT / DeiT-III LayerScale (init=1e-4 learnable per-channel diagonal)
+        return dict(
+            arm=arm,
+            depth=depth,
+            heads=[base_heads] * depth,
+            mlp_dims=[base_mlp] * depth,
+            has_attn=[True] * depth,
+            has_mlp=[True] * depth,
+            gates_a=[1.0] * depth,
+            gates_m=[1.0] * depth,
+            layerscale_init=1e-4,
+        )
+
     if arm == "unif_depth9":
         # Exact 0.75x iso-parameter / iso-FLOP 9-block uniform DeiT-S control for skip25
         d9 = 9
@@ -292,6 +306,7 @@ class RescheduleBlock(nn.Module):
         drop_path: float = 0.0,
         head_dim: int = 64,
         is_xattn: bool = False,
+        layerscale_init: Optional[float] = None,
     ):
         super().__init__()
         self.has_attn = num_heads > 0
@@ -299,6 +314,8 @@ class RescheduleBlock(nn.Module):
         self.is_xattn = bool(is_xattn)
         self.gate_a = float(gate_a)
         self.gate_m = float(gate_m)
+        self.ls1 = nn.Parameter(torch.full((dim,), float(layerscale_init))) if (layerscale_init is not None and self.has_attn) else None
+        self.ls2 = nn.Parameter(torch.full((dim,), float(layerscale_init))) if (layerscale_init is not None and self.has_mlp) else None
         self.drop_path = DropPath(drop_path) if drop_path > 0.0 else nn.Identity()
 
         if self.has_attn:
@@ -323,9 +340,15 @@ class RescheduleBlock(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if self.has_attn:
-            x = x + self.drop_path(self.attn(self.norm1(x)) * self.gate_a)
+            ua = self.attn(self.norm1(x)) * self.gate_a
+            if self.ls1 is not None:
+                ua = ua * self.ls1
+            x = x + self.drop_path(ua)
         if self.has_mlp:
-            x = x + self.drop_path(self.mlp(self.norm2(x)) * self.gate_m)
+            um = self.mlp(self.norm2(x)) * self.gate_m
+            if self.ls2 is not None:
+                um = um * self.ls2
+            x = x + self.drop_path(um)
         return x
 
     def forward_xattn(self, cls_tok: torch.Tensor, patches: torch.Tensor) -> torch.Tensor:
@@ -370,6 +393,7 @@ class DeiTSmall(nn.Module):
                 drop_path=dpr[i],
                 head_dim=dim // base_heads,
                 is_xattn=(self.xattn_start is not None and i >= self.xattn_start),
+                layerscale_init=self.spec.get("layerscale_init", None),
             )
             for i in range(eff_depth)
         ])

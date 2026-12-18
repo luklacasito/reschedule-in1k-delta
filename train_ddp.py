@@ -101,9 +101,10 @@ AGED_REROUTE_TARGETS = [
     ("d36_gamma_cap_rev", 0, 100),
     ("d36_skip375_iso160", 0, 160),
     ("d36_skip375_rev", 0, 100),
-    # Priority 2: L=24 s0 holes (15-block x+f(x) equal-compute shallow control + reversed removal)
+    # Priority 2: L=24 s0 holes (15-block x+f(x) equal-compute shallow control + reversed removal + LayerScale)
     ("d24_unit_depth15_iso160", 0, 160),
     ("d24_skip375_rev", 0, 100),
+    ("d24_layerscale", 0, 100),
     # Priority 3: L=12 equal-compute 9-block x+f(x) shallow control
     ("unit_depth9_iso133", 0, 133),
     # Priority 4: L=24 n=3 seeds (unit_uniform, uniform, gamma_cap, gamma_cap_rev, skip375_iso160)
