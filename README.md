@@ -21,14 +21,15 @@ That automatically:
 
 All targets are automatically coordinated via W&B (`llama2cmu/imagenet1k-deits-residual-gates`) + local `flock` locks, so anything already started or finished on another account is skipped automatically:
 
-1. **Tier 1 — Remaining `L=24` & `L=36` `n=3` seeds + LayerScale + equal-compute shallow controls:**
-   - `L=24`: `d24_skip375_iso160` (`s2`), `d24_skip375_rev` (`s1, s2`), `d24_layerscale` (`s1, s2`), `d24_unit_depth15_iso160` (`s1, s2`), `d24_skip375` (`s1, s2`)
-   - `L=36`: `d36_layerscale` (`s0, s1, s2`), `d36_unit_depth22_iso160` (`s0, s1, s2`), plus `s1` & `s2` for `d36_unit_uniform`, `d36_uniform`, `d36_gamma_cap`, `d36_gamma_cap_rev`, `d36_skip375_iso160`, `d36_skip375_rev`
-2. **Tier 2 — Remaining `L=12` `n=3` seeds + LayerScale + equal-compute shallow controls:**
+1. **Tier 1 — Remaining `L=24` `n=3` + 15-block shallow baselines + LayerScale + theory/precedent controls:**
+   - `d24_skip375_iso160` (`s2`), `d24_uniform_depth15_iso160` (`s0`), `d24_unit_depth15_iso160` (`s1, s2`), `d24_layerscale` (`s1, s2`), `d24_skip375_rev` (`s1, s2`), `d24_skip375` (`s1, s2`), `d24_mlp_only_taper` (`s0`), `d24_gamma_w_rev_g` (`s0`), `d24_rev_w_gamma_g` (`s0`)
+2. **Tier 2 — Remaining `L=36` `n=3` + LayerScale + 22-block shallow control:**
+   - `d36_layerscale` (`s0, s1, s2`), `d36_unit_depth22_iso160` (`s0, s1, s2`), plus `s1` & `s2` for `d36_unit_uniform`, `d36_uniform`, `d36_gamma_cap`, `d36_gamma_cap_rev`, `d36_skip375_iso160`, `d36_skip375_rev`
+3. **Tier 3 — Remaining `L=12` `n=3` seeds + LayerScale + 9-block shallow controls:**
    - `skip25_iso133` (`s2`), `skip25` (`s2`), `skip25_rev` (`s1, s2`), `gamma_cap_rev` (`s1, s2`), `layerscale` (`s0, s1, s2`), `unit_depth9_iso133` (`s1, s2`), `unif_depth9` (`s1, s2`)
-3. **Tier 3 — Standard 300-epoch DeiT-S horizon (`L=12`, `s0`):**
+4. **Tier 4 — Standard 300-epoch DeiT-S horizon (`L=12`, `s0`):**
    - `ep300_unit_uniform`, `ep300_uniform`, `ep300_gamma_cap`, `ep300_gamma_cap_rev`, `ep300_skip25_iso400` (`400` ep = exact `1.00×` iso-FLOP), `ep300_layerscale`
-4. **Tier 4 — ViT-B/16 scale-up (`86.6M` params, `d=768`, `12` heads, `L=12`, `s0`):**
+5. **Tier 5 — ViT-B/16 scale-up (`86.6M` params, `d=768`, `12` heads, `L=12`, `s0`):**
    - `vitb_unit_uniform`, `vitb_uniform`, `vitb_gamma_cap`, `vitb_gamma_cap_rev`, `vitb_skip25_iso133`, `vitb_skip25_rev`, `vitb_layerscale`
 
 *(If you already cloned this repo before, just run `git pull` before launching — e.g. `N_JOBS=16 WANDB_API_KEY="<key>" bash launch_collaborator_delta.sh`.)*

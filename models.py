@@ -153,6 +153,21 @@ def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int
             gates_m=[1.0] * d15,
         )
 
+    if arm in ("uniform_depth15", "uniform_depth15_iso160"):
+        # Depth-scaled 1/sqrt(15) 15-block iso-parameter / iso-FLOP control for L=24 skip375
+        d15 = 15
+        g15 = 1.0 / math.sqrt(d15)
+        return dict(
+            arm=arm,
+            depth=d15,
+            heads=[base_heads] * d15,
+            mlp_dims=[base_mlp] * d15,
+            has_attn=[True] * d15,
+            has_mlp=[True] * d15,
+            gates_a=[g15] * d15,
+            gates_m=[g15] * d15,
+        )
+
     if arm in ("unit_depth22", "unit_depth22_iso160"):
         # Standard x+f(x) 22-block iso-parameter / iso-FLOP control for L=36 skip375 (36 - round(0.375*36) = 22)
         d22 = 22
@@ -180,7 +195,7 @@ def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int
             gates_m=[base_scale * x for x in hm],
         )
 
-    if arm in ("gamma_cap", "gamma_cap_unif", "gamma_cap_rev", "gamma_cap_rms_cal", "gamma_cap_reg4"):
+    if arm in ("gamma_cap", "gamma_cap_unif", "gamma_cap_rev", "gamma_cap_rms_cal", "gamma_cap_reg4", "mlp_only_taper", "gamma_w_rev_g", "rev_w_gamma_g"):
         gamma = 0.25
         ha, hm = gamma_multipliers(depth, gamma)
         wa = [x * x for x in ha]
@@ -192,6 +207,17 @@ def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int
             heads = list(reversed(heads))
             mlps = list(reversed(mlps))
             ha, hm = list(reversed(ha)), list(reversed(hm))
+        elif arm == "mlp_only_taper":
+            # Benchmark vs Tapered Language Models: uniform attention + cosine MLP widths & gates
+            heads = [base_heads] * depth
+            ha = [1.0] * depth
+        elif arm == "gamma_w_rev_g":
+            # Deliberate width-variance misalignment: forward cosine widths + reversed gates
+            ha, hm = list(reversed(ha)), list(reversed(hm))
+        elif arm == "rev_w_gamma_g":
+            # Deliberate width-variance misalignment: reversed widths + forward cosine gates
+            heads = list(reversed(heads))
+            mlps = list(reversed(mlps))
         if arm == "gamma_cap_unif":
             ga = [base_scale] * depth
             gm = [base_scale] * depth
