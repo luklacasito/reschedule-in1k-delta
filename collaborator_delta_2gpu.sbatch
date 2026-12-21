@@ -44,10 +44,11 @@ if [[ ! -f "$DATA_DIR/READY.json" ]]; then
     exit 1
 fi
 
-# Priority 1: Untouched L=24 s2 (completes L=24 n=3) + L=24 skip375_rev s1/s2
-# Priority 2: Untouched L=36 s1 & s2 (completes L=36 n=3)
-# Priority 3: Remaining L=12 n=3 seeds (automatic W&B claim check also skips anything started elsewhere)
-export COLLAB_TARGETS="${COLLAB_TARGETS:-d24_unit_uniform:2:100,d24_uniform:2:100,d24_gamma_cap:2:100,d24_gamma_cap_rev:2:100,d24_skip375_iso160:2:160,d24_skip375_rev:1:100,d24_skip375_rev:2:100,d36_unit_uniform:1:100,d36_uniform:1:100,d36_gamma_cap:1:100,d36_gamma_cap_rev:1:100,d36_skip375_iso160:1:160,d36_skip375_rev:1:100,d36_unit_uniform:2:100,d36_uniform:2:100,d36_gamma_cap:2:100,d36_gamma_cap_rev:2:100,d36_skip375_iso160:2:160,d36_skip375_rev:2:100,skip25_iso133:2:133,skip25:2:100,skip25_rev:1:100,skip25_rev:2:100,gamma_cap_rev:1:100,gamma_cap_rev:2:100}"
+# Priority 1: Untouched L=24 n=3 + 15-block shallow baselines + LayerScale n=3
+# Priority 2: ImageNet-1K L=24 theory & precedent controls (MLP-only taper, width-gate misalignment)
+# Priority 3: Untouched L=36 s1 & s2 (completes L=36 n=3)
+# Priority 4: Remaining L=12 n=3 seeds (automatic W&B claim check skips anything started elsewhere)
+export COLLAB_TARGETS="${COLLAB_TARGETS:-d24_skip375_iso160:2:160,d24_uniform_depth15_iso160:0:160,d24_unit_depth15_iso160:1:160,d24_unit_depth15_iso160:2:160,d24_layerscale:1:100,d24_layerscale:2:100,d24_skip375_rev:1:100,d24_skip375_rev:2:100,d24_mlp_only_taper:0:100,d24_gamma_w_rev_g:0:100,d24_rev_w_gamma_g:0:100,d36_unit_uniform:1:100,d36_uniform:1:100,d36_gamma_cap:1:100,d36_gamma_cap_rev:1:100,d36_skip375_iso160:1:160,d36_skip375_rev:1:100,d36_unit_uniform:2:100,d36_uniform:2:100,d36_gamma_cap:2:100,d36_gamma_cap_rev:2:100,d36_skip375_iso160:2:160,d36_skip375_rev:2:100,skip25_iso133:2:133,skip25:2:100,skip25_rev:1:100,skip25_rev:2:100,gamma_cap_rev:1:100,gamma_cap_rev:2:100}"
 
 # Stream to Lucas's W&B project if WANDB_API_KEY (or ~/.netrc) is present; otherwise disable cleanly
 unset WANDB_SERVICE WANDB_RUN_ID WANDB_RESUME
@@ -59,8 +60,8 @@ fi
 
 SM_TAG=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader 2>/dev/null | head -n1 | tr -d ". " || echo "sm80")
 export PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 CXX=g++ CC=gcc
-export TORCHINDUCTOR_CACHE_DIR="$REPO_DIR/.cache/inductor_${SM_TAG}_${SLURM_JOB_ID}"
-export TRITON_CACHE_DIR="$REPO_DIR/.cache/triton_${SM_TAG}_${SLURM_JOB_ID}"
+export TORCHINDUCTOR_CACHE_DIR="/tmp/inductor_${SM_TAG}_${SLURM_JOB_ID}"
+export TRITON_CACHE_DIR="/tmp/triton_${SM_TAG}_${SLURM_JOB_ID}"
 mkdir -p "$TORCHINDUCTOR_CACHE_DIR" "$TRITON_CACHE_DIR"
 
 NOW=$(date +%s)
