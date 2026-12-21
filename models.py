@@ -49,6 +49,17 @@ def allocate_integer_budget(
 
 def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int = 1536) -> Dict:
     """Return exact per-layer heads, mlp_dims, active masks, and scalar residual gates."""
+    if arm.startswith("ep300_"):
+        spec = build_arm_spec(arm[6:], depth=depth, base_heads=base_heads, base_mlp=base_mlp)
+        spec["arm"] = arm
+        return spec
+    if arm.startswith("vitb_"):
+        spec = build_arm_spec(arm[5:], depth=depth, base_heads=12, base_mlp=3072)
+        spec["arm"] = arm
+        spec["dim"] = 768
+        spec["base_heads"] = 12
+        spec["base_mlp"] = 3072
+        return spec
     if arm.startswith("d24_"):
         spec = build_arm_spec(arm[4:], depth=24, base_heads=base_heads, base_mlp=base_mlp)
         spec["arm"] = arm
@@ -142,19 +153,18 @@ def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int
             gates_m=[1.0] * d15,
         )
 
-    if arm in ("uniform_depth15", "uniform_depth15_iso160"):
-        # Depth-scaled 1/sqrt(15) 15-block iso-parameter / iso-FLOP control for L=24 skip375
-        d15 = 15
-        g15 = 1.0 / math.sqrt(d15)
+    if arm in ("unit_depth22", "unit_depth22_iso160"):
+        # Standard x+f(x) 22-block iso-parameter / iso-FLOP control for L=36 skip375 (36 - round(0.375*36) = 22)
+        d22 = 22
         return dict(
             arm=arm,
-            depth=d15,
-            heads=[base_heads] * d15,
-            mlp_dims=[base_mlp] * d15,
-            has_attn=[True] * d15,
-            has_mlp=[True] * d15,
-            gates_a=[g15] * d15,
-            gates_m=[g15] * d15,
+            depth=d22,
+            heads=[base_heads] * d22,
+            mlp_dims=[base_mlp] * d22,
+            has_attn=[True] * d22,
+            has_mlp=[True] * d22,
+            gates_a=[1.0] * d22,
+            gates_m=[1.0] * d22,
         )
 
     if arm == "scalar_gamma0":
@@ -170,7 +180,7 @@ def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int
             gates_m=[base_scale * x for x in hm],
         )
 
-    if arm in ("gamma_cap", "gamma_cap_unif", "gamma_cap_rev", "gamma_cap_rms_cal", "gamma_cap_reg4", "mlp_only_taper", "gamma_w_rev_g", "rev_w_gamma_g"):
+    if arm in ("gamma_cap", "gamma_cap_unif", "gamma_cap_rev", "gamma_cap_rms_cal", "gamma_cap_reg4"):
         gamma = 0.25
         ha, hm = gamma_multipliers(depth, gamma)
         wa = [x * x for x in ha]
@@ -182,17 +192,6 @@ def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int
             heads = list(reversed(heads))
             mlps = list(reversed(mlps))
             ha, hm = list(reversed(ha)), list(reversed(hm))
-        elif arm == "mlp_only_taper":
-            # Benchmark vs Tapered Language Models: uniform attention + cosine MLP widths & gates
-            heads = [base_heads] * depth
-            ha = [1.0] * depth
-        elif arm == "gamma_w_rev_g":
-            # Deliberate width-variance misalignment: forward cosine widths + reversed gates
-            ha, hm = list(reversed(ha)), list(reversed(hm))
-        elif arm == "rev_w_gamma_g":
-            # Deliberate width-variance misalignment: reversed widths + forward cosine gates
-            heads = list(reversed(heads))
-            mlps = list(reversed(mlps))
         if arm == "gamma_cap_unif":
             ga = [base_scale] * depth
             gm = [base_scale] * depth
@@ -212,7 +211,7 @@ def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int
             n_regs=(4 if arm == "gamma_cap_reg4" else 0),
         )
 
-    if arm in ("skip25", "skip25_iso133", "skip25_unif", "skip25_rev", "skip25_rms_cal", "skip33", "skip33_xattn_k1", "skip33_xattn_k5_reg4", "skip375", "skip375_iso160", "skip375_rev", "skip375_xattn_k5_reg4", "skip50"):
+    if arm in ("skip25", "skip25_iso133", "skip25_iso400", "skip25_unif", "skip25_rev", "skip25_rms_cal", "skip33", "skip33_xattn_k1", "skip33_xattn_k5_reg4", "skip375", "skip375_iso160", "skip375_rev", "skip375_xattn_k5_reg4", "skip50"):
         n_del = depth // 4 if "25" in arm else (depth // 3 if "33" in arm else (int(round(0.375 * depth)) if "375" in arm else depth // 2))
         ha, hm = gamma_multipliers(depth, 0.0)
         if arm.endswith("_rev"):
@@ -398,6 +397,9 @@ class DeiTSmall(nn.Module):
     ):
         super().__init__()
         self.spec = build_arm_spec(arm, depth=depth, base_heads=base_heads, base_mlp=base_mlp)
+        dim = int(self.spec.get("dim", dim))
+        base_heads = int(self.spec.get("base_heads", base_heads))
+        base_mlp = int(self.spec.get("base_mlp", base_mlp))
         self.dim = dim
         self.num_patches = (img_size // patch_size) ** 2
         self.patch_embed = nn.Conv2d(3, dim, kernel_size=patch_size, stride=patch_size)
@@ -512,6 +514,7 @@ class DeiTSmall(nn.Module):
 
 def count_block_flops_and_params(spec: Dict, dim: int = 384, seq_len: int = 197, head_dim: int = 64) -> Dict[str, float]:
     """Exact dense multiply-accumulate FLOPs (2 * MACs) and linear params inside blocks."""
+    dim = int(spec.get("dim", dim))
     block_params = 0
     block_flops = 0
     for nh, mlp_d in zip(spec["heads"], spec["mlp_dims"]):

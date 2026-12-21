@@ -77,8 +77,50 @@ def test_per_image_random_erasing():
     assert s.tolist() == [0, 10] and l.tolist() == [10, 25]
 
 
+def test_new_scale_and_horizon_arms():
+    # ViT-B/16 (width=768, 12 heads, MLP 3072, ~86.6M params)
+    vu = build_arm_spec("vitb_uniform")
+    vg = build_arm_spec("vitb_gamma_cap")
+    vs = build_arm_spec("vitb_skip25_iso133")
+    vu_s = count_block_flops_and_params(vu)
+    vg_s = count_block_flops_and_params(vg)
+    vs_s = count_block_flops_and_params(vs)
+    assert vu_s["block_params"] == vg_s["block_params"]
+    assert abs(vu_s["block_gflops"] - vg_s["block_gflops"]) < 1e-9
+    assert abs(vs_s["block_gflops"] / vu_s["block_gflops"] - 0.75) < 1e-9
+    mv = DeiTSmall("vitb_gamma_cap")
+    n_vitb = sum(p.numel() for p in mv.parameters())
+    assert 85_000_000 < n_vitb < 88_000_000, f"Unexpected ViT-B params: {n_vitb:,}"
+
+    # 300-epoch prefix + iso-FLOP skip25_iso400
+    e_u = build_arm_spec("ep300_uniform")
+    e_s = build_arm_spec("ep300_skip25_iso400")
+    assert abs(count_block_flops_and_params(e_s)["block_gflops"] / count_block_flops_and_params(e_u)["block_gflops"] - 0.75) < 1e-9
+
+    # L=36 equal-compute shallow control (22 blocks == 36 - round(0.375*36)) and LayerScale
+    d36_s = build_arm_spec("d36_skip375_iso160")
+    d36_22 = build_arm_spec("d36_unit_depth22_iso160")
+    assert sum(d36_s["has_attn"]) == 22 and sum(d36_s["has_mlp"]) == 22
+    assert count_block_flops_and_params(d36_s)["block_params"] == count_block_flops_and_params(d36_22)["block_params"]
+    d36_ls = build_arm_spec("d36_layerscale")
+    assert d36_ls["depth"] == 36 and d36_ls["layerscale_init"] == 1e-4
+
+    # Forward/backward smoke on ViT-B/16
+    x = torch.randn(2, 3, 224, 224)
+    y = torch.tensor([1, 2])
+    for arm in ("vitb_gamma_cap", "vitb_skip25_iso133", "vitb_layerscale", "ep300_skip25_iso400", "d36_unit_depth22_iso160"):
+        m = DeiTSmall(arm, drop_path_rate=0.1)
+        out = m(x)
+        assert out.shape == (2, 1000)
+        loss = torch.nn.functional.cross_entropy(out, y)
+        loss.backward()
+        assert torch.isfinite(loss)
+    print(f"New arms OK: ViT-B/16 params={n_vitb:,} ({vu_s['block_gflops']:.2f} block GFLOPs)")
+
+
 if __name__ == "__main__":
     test_iso_flop_and_skip_accounting()
     test_forward_backward_all_arms()
+    test_new_scale_and_horizon_arms()
     test_per_image_random_erasing()
     print("ALL TESTS PASSED")
