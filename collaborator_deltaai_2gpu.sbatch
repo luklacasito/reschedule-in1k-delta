@@ -42,14 +42,13 @@ if [[ ! -f "$DATA_DIR/READY.json" ]]; then
     exit 1
 fi
 
-# Lean 35-run high-ROI queue (~465 GH200-h / ~1 day on 12x2-GH200; ~980 A100-h / ~2 days on 12x2-A100):
-# Tier 1 (9):  L=24 n=3 completion + 15-block shallow + LayerScale n=3 + theory/taper controls
+# Lean 42-run high-ROI queue (with automatic W&B claim check skipping anything already started/finished on Lucas's account):
+# Tier 1 (17): L=36 strong baselines (LayerScale, LayerScale+DP0.3, Uniform+DP0.3, 22-block iso-param) + L=24 s2 + controls
 # Tier 2 (5):  L=64 depth scaling (s0 only: gamma_cap, uniform, unit_uniform, skip375_iso160, layerscale)
-# Tier 3 (9):  L=36 n=3 core 4 arms (unit_uniform, uniform, gamma_cap, skip375_iso160 s1/s2) + d36_layerscale s0
+# Tier 3 (8):  L=36 n=3 core 4 arms (unit_uniform, uniform, gamma_cap, skip375_iso160 s1/s2)
 # Tier 4 (4):  L=12 n=3 essentials (skip25_iso133 s2, layerscale s0, unit_depth9_iso133 s1/s2)
 # Tier 5 (8):  300-ep DeiT-S (s0, 4 core arms) + ViT-B/16 86.6M (s0, 4 core arms)
-# (Automatic W&B claim check skips anything already started/finished on another account.)
-export COLLAB_TARGETS="${COLLAB_TARGETS:-d24_skip375_iso160:2:160,d24_uniform_depth15_iso160:0:160,d24_unit_depth15_iso160:1:160,d24_unit_depth15_iso160:2:160,d24_layerscale:1:100,d24_layerscale:2:100,d24_mlp_only_taper:0:100,d24_gamma_w_rev_g:0:100,d24_rev_w_gamma_g:0:100,d64_gamma_cap:0:100,d64_uniform:0:100,d64_unit_uniform:0:100,d64_skip375_iso160:0:160,d64_layerscale:0:100,d36_layerscale:0:100,d36_unit_uniform:1:100,d36_uniform:1:100,d36_gamma_cap:1:100,d36_skip375_iso160:1:160,d36_unit_uniform:2:100,d36_uniform:2:100,d36_gamma_cap:2:100,d36_skip375_iso160:2:160,skip25_iso133:2:133,layerscale:0:100,unit_depth9_iso133:1:133,unit_depth9_iso133:2:133,ep300_unit_uniform:0:300,ep300_uniform:0:300,ep300_gamma_cap:0:300,ep300_skip25_iso400:0:400,vitb_unit_uniform:0:100,vitb_uniform:0:100,vitb_gamma_cap:0:100,vitb_skip25_iso133:0:133}"
+export COLLAB_TARGETS="${COLLAB_TARGETS:-d36_layerscale:0:100,d36_layerscale_dp03:0:100,d36_uniform_dp03:0:100,d36_uniform_depth22_iso160:0:160,d24_unit_uniform:2:100,d24_uniform:2:100,d24_gamma_cap:2:100,d24_gamma_cap_rev:2:100,d24_skip375_iso160:2:160,d24_uniform_depth15_iso160:0:160,d24_unit_depth15_iso160:1:160,d24_unit_depth15_iso160:2:160,d24_layerscale:1:100,d24_layerscale:2:100,d24_mlp_only_taper:0:100,d24_gamma_w_rev_g:0:100,d24_rev_w_gamma_g:0:100,d64_gamma_cap:0:100,d64_uniform:0:100,d64_unit_uniform:0:100,d64_skip375_iso160:0:160,d64_layerscale:0:100,d36_unit_uniform:1:100,d36_uniform:1:100,d36_gamma_cap:1:100,d36_skip375_iso160:1:160,d36_unit_uniform:2:100,d36_uniform:2:100,d36_gamma_cap:2:100,d36_skip375_iso160:2:160,skip25_iso133:2:133,layerscale:0:100,unit_depth9_iso133:1:133,unit_depth9_iso133:2:133,ep300_unit_uniform:0:300,ep300_uniform:0:300,ep300_gamma_cap:0:300,ep300_skip25_iso400:0:400,vitb_unit_uniform:0:100,vitb_uniform:0:100,vitb_gamma_cap:0:100,vitb_skip25_iso133:0:133}"
 
 # Stream to Lucas's W&B project if WANDB_API_KEY (or ~/.netrc) is present; otherwise disable cleanly
 unset WANDB_SERVICE WANDB_RUN_ID WANDB_RESUME

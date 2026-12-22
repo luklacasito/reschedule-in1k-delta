@@ -49,6 +49,11 @@ def allocate_integer_budget(
 
 def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int = 1536) -> Dict:
     """Return exact per-layer heads, mlp_dims, active masks, and scalar residual gates."""
+    if arm.endswith("_dp03"):
+        spec = build_arm_spec(arm[:-5], depth=depth, base_heads=base_heads, base_mlp=base_mlp)
+        spec["arm"] = arm
+        spec["drop_path_rate"] = 0.3
+        return spec
     if arm.startswith("ep300_"):
         spec = build_arm_spec(arm[6:], depth=depth, base_heads=base_heads, base_mlp=base_mlp)
         spec["arm"] = arm
@@ -184,6 +189,21 @@ def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int
             has_mlp=[True] * d22,
             gates_a=[1.0] * d22,
             gates_m=[1.0] * d22,
+        )
+
+    if arm in ("uniform_depth22", "uniform_depth22_iso160"):
+        # Depth-scaled 1/sqrt(22) 22-block iso-parameter / iso-FLOP control for L=36 skip375
+        d22 = 22
+        g22 = 1.0 / math.sqrt(d22)
+        return dict(
+            arm=arm,
+            depth=d22,
+            heads=[base_heads] * d22,
+            mlp_dims=[base_mlp] * d22,
+            has_attn=[True] * d22,
+            has_mlp=[True] * d22,
+            gates_a=[g22] * d22,
+            gates_m=[g22] * d22,
         )
 
     if arm in ("unit_depth40", "unit_depth40_iso160"):
@@ -453,6 +473,7 @@ class DeiTSmall(nn.Module):
         self.pos_embed = nn.Parameter(torch.zeros(1, self.num_patches + 1, dim))
 
         eff_depth = int(self.spec["depth"])
+        drop_path_rate = float(self.spec.get("drop_path_rate", drop_path_rate))
         self.xattn_start = self.spec.get("xattn_start", None)
         dpr = [drop_path_rate * i / max(eff_depth - 1, 1) for i in range(eff_depth)]
         self.blocks = nn.ModuleList([
