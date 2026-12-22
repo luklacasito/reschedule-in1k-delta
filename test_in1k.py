@@ -105,6 +105,17 @@ def test_new_scale_and_horizon_arms():
     d36_ls = build_arm_spec("d36_layerscale")
     assert d36_ls["depth"] == 36 and d36_ls["layerscale_init"] == 1e-4
 
+    # L=64 (d64_*) iso-FLOP, skip375 (40 active), and 40-block shallow control
+    d64_u = build_arm_spec("d64_uniform")
+    d64_g = build_arm_spec("d64_gamma_cap")
+    d64_s = build_arm_spec("d64_skip375_iso160")
+    d64_40 = build_arm_spec("d64_unit_depth40_iso160")
+    assert d64_u["depth"] == 64 and d64_g["depth"] == 64
+    assert count_block_flops_and_params(d64_u)["block_params"] == count_block_flops_and_params(d64_g)["block_params"]
+    assert sum(d64_s["has_attn"]) == 40 and sum(d64_s["has_mlp"]) == 40
+    assert count_block_flops_and_params(d64_s)["block_params"] == count_block_flops_and_params(d64_40)["block_params"]
+    assert build_arm_spec("d64_layerscale")["layerscale_init"] == 1e-4
+
     # Forward/backward smoke on ViT-B/16
     x = torch.randn(2, 3, 224, 224)
     y = torch.tensor([1, 2])

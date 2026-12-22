@@ -23,7 +23,9 @@ All targets are automatically coordinated via W&B (`llama2cmu/imagenet1k-deits-r
 
 1. **Tier 1 — Remaining `L=24` `n=3` + 15-block shallow baselines + LayerScale + theory/precedent controls:**
    - `d24_skip375_iso160` (`s2`), `d24_uniform_depth15_iso160` (`s0`), `d24_unit_depth15_iso160` (`s1, s2`), `d24_layerscale` (`s1, s2`), `d24_skip375_rev` (`s1, s2`), `d24_skip375` (`s1, s2`), `d24_mlp_only_taper` (`s0`), `d24_gamma_w_rev_g` (`s0`), `d24_rev_w_gamma_g` (`s0`)
-2. **Tier 2 — Remaining `L=36` `n=3` + LayerScale + 22-block shallow control:**
+2. **Tier 2 — `L=64` ImageNet-1K depth scaling (`n=3` seeds: `s0, s1, s2`, auto-checkpointed on ≤60 GB GPUs, native on GH200):**
+   - `d64_gamma_cap`, `d64_uniform`, `d64_unit_uniform`, `d64_skip375_iso160` (`160` ep), `d64_layerscale`, `d64_gamma_cap_rev` (`s0–s2`), plus `d64_unit_depth40_iso160` (`s0`)
+3. **Tier 3 — Remaining `L=36` `n=3` + LayerScale + 22-block shallow control:**
    - `d36_layerscale` (`s0, s1, s2`), `d36_unit_depth22_iso160` (`s0, s1, s2`), plus `s1` & `s2` for `d36_unit_uniform`, `d36_uniform`, `d36_gamma_cap`, `d36_gamma_cap_rev`, `d36_skip375_iso160`, `d36_skip375_rev`
 3. **Tier 3 — Remaining `L=12` `n=3` seeds + LayerScale + 9-block shallow controls:**
    - `skip25_iso133` (`s2`), `skip25` (`s2`), `skip25_rev` (`s1, s2`), `gamma_cap_rev` (`s1, s2`), `layerscale` (`s0, s1, s2`), `unit_depth9_iso133` (`s1, s2`), `unif_depth9` (`s1, s2`)

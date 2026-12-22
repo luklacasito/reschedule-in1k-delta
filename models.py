@@ -68,6 +68,10 @@ def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int
         spec = build_arm_spec(arm[4:], depth=36, base_heads=base_heads, base_mlp=base_mlp)
         spec["arm"] = arm
         return spec
+    if arm.startswith("d64_"):
+        spec = build_arm_spec(arm[4:], depth=64, base_heads=base_heads, base_mlp=base_mlp)
+        spec["arm"] = arm
+        return spec
 
     base_scale = 1.0 / math.sqrt(depth)
 
@@ -180,6 +184,20 @@ def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int
             has_mlp=[True] * d22,
             gates_a=[1.0] * d22,
             gates_m=[1.0] * d22,
+        )
+
+    if arm in ("unit_depth40", "unit_depth40_iso160"):
+        # Standard x+f(x) 40-block iso-parameter / iso-FLOP control for L=64 skip375 (64 - 24 = 40)
+        d40 = 40
+        return dict(
+            arm=arm,
+            depth=d40,
+            heads=[base_heads] * d40,
+            mlp_dims=[base_mlp] * d40,
+            has_attn=[True] * d40,
+            has_mlp=[True] * d40,
+            gates_a=[1.0] * d40,
+            gates_m=[1.0] * d40,
         )
 
     if arm == "scalar_gamma0":
@@ -453,6 +471,12 @@ class DeiTSmall(nn.Module):
         ])
         self.norm = nn.LayerNorm(dim, eps=1e-6)
         self.head = nn.Linear(dim, num_classes)
+        # Auto-enable activation checkpointing for L>=48 on <=60GB GPUs (e.g. A100-40GB); off on GH200-120GB
+        self.grad_checkpoint = bool(
+            eff_depth >= 48
+            and torch.cuda.is_available()
+            and torch.cuda.get_device_properties(0).total_memory < 60 * 1024**3
+        )
         self.rms_calibrate = bool(self.spec.get("rms_calibrate", False))
         if self.rms_calibrate:
             self.register_buffer("ema_rms_a", torch.ones(eff_depth, dtype=torch.float32))
@@ -491,8 +515,13 @@ class DeiTSmall(nn.Module):
         x = self._embed_tokens(x)
         if not self.rms_calibrate:
             if self.xattn_start is None:
-                for blk in self.blocks:
-                    x = blk(x)
+                if self.grad_checkpoint and self.training:
+                    from torch.utils.checkpoint import checkpoint
+                    for blk in self.blocks:
+                        x = checkpoint(blk, x, use_reentrant=False)
+                else:
+                    for blk in self.blocks:
+                        x = blk(x)
                 x = self.norm(x)
                 return self.head(x[:, 0])
             cls_tok: Optional[torch.Tensor] = None
