@@ -75,6 +75,6 @@ for p in sorted(glob.glob("runs/*/history.json")):
         print(f"{p.split(\"/\")[1]:28s} ep={r[\"epoch\"]:3d} top1={r[\"val_top1\"]:.2f}% ce={r[\"val_ce\"]:.4f}")
 '
 
-# Package lightweight results (histories + complete.json) to send back
-tar -czf in1k_results_$(date +%Y%m%d).tar.gz runs/*/history.json runs/*/complete.json
+# Package lightweight results (histories + complete.json + gate Hessians) to send back
+tar -czf in1k_results_$(date +%Y%m%d).tar.gz runs/*/history.json runs/*/complete.json runs/*/diag_history.json runs/*/hessian_*.json runs/*/hessian_*.npz 2>/dev/null || tar -czf in1k_results_$(date +%Y%m%d).tar.gz runs/*/history.json runs/*/complete.json
 ```

@@ -129,9 +129,43 @@ def test_new_scale_and_horizon_arms():
     print(f"New arms OK: ViT-B/16 params={n_vitb:,} ({vu_s['block_gflops']:.2f} block GFLOPs)")
 
 
+def test_gate_hessian_gamma_cap_and_skip():
+    import numpy as np
+    from gate_hessian_in1k import analyze_hessian, exact_gate_hessian_in1k
+
+    torch.manual_seed(0)
+    x = torch.randn(2, 3, 224, 224)
+    y = torch.tensor([10, 500])
+    for arm in ("uniform", "gamma_cap", "skip25"):
+        m = DeiTSmall(arm)
+        loss, grad, H = exact_gate_hessian_in1k(m, x, y, g0_val=None, chunk_size=2)
+        L = len(m.blocks)
+        assert np.isfinite(loss)
+        assert grad.shape == (2 * L,) and np.all(np.isfinite(grad))
+        assert H.shape == (2 * L, 2 * L) and np.all(np.isfinite(H))
+        assert np.allclose(H, H.T, atol=1e-6)
+        act_a = [bool(b.has_attn) for b in m.blocks]
+        act_m = [bool(b.has_mlp) for b in m.blocks]
+        for i in range(L):
+            if not act_a[i]:
+                assert grad[i] == 0.0 and np.all(H[i, :] == 0.0) and np.all(H[:, i] == 0.0)
+            if not act_m[i]:
+                assert grad[L + i] == 0.0 and np.all(H[L + i, :] == 0.0) and np.all(H[:, L + i] == 0.0)
+        metrics = analyze_hessian(grad, H, active_a=act_a, active_m=act_m)
+        assert metrics["n_both_active_blocks"] >= 6
+        assert 0.0 <= metrics["paired_order_frac"] <= 1.0
+        assert 0.0 <= metrics["triad_pos_frac"] <= 1.0
+        assert 0.0 <= metrics["minor_pos_frac"] <= 1.0
+        print(
+            f"Hessian OK ({arm}): paired={metrics['paired_order_frac']} "
+            f"triad={metrics['triad_pos_frac']} minor={metrics['minor_pos_frac']}"
+        )
+
+
 if __name__ == "__main__":
     test_iso_flop_and_skip_accounting()
     test_forward_backward_all_arms()
     test_new_scale_and_horizon_arms()
     test_per_image_random_erasing()
+    test_gate_hessian_gamma_cap_and_skip()
     print("ALL TESTS PASSED")

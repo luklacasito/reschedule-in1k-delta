@@ -31,7 +31,7 @@ from torch.utils.data.distributed import DistributedSampler
 from torchvision.transforms import v2
 
 from models import DeiTSmall, count_block_flops_and_params
-from gate_hessian_in1k import HESSIAN_EPOCHS, record_in1k_gate_hessian
+from gate_hessian_in1k import HESSIAN_ARMS, HESSIAN_EPOCHS, record_in1k_gate_hessian
 from train import (
     IMAGENET_MEAN,
     IMAGENET_STD,
@@ -432,12 +432,23 @@ def train_arm_ddp(
             v2.CutMix(alpha=1.0, num_classes=1000),
         ])
 
-        if start_epoch == 0 and arm in ("uniform", "d24_uniform", "d36_uniform", "d24_unit_uniform", "d36_unit_uniform"):
+        if start_epoch == 0 and arm in HESSIAN_ARMS:
             if is_main:
                 try:
-                    record_in1k_gate_hessian(
+                    h_m = record_in1k_gate_hessian(
                         raw_model, val_ds, mean_t, std_t, run_dir, arm, seed, epoch=0
                     )
+                    if wb_run is not None and isinstance(h_m, dict):
+                        try:
+                            wb_run.log(
+                                {
+                                    "epoch": 0,
+                                    **{f"hessian/{k}": v for k, v in h_m.items() if isinstance(v, (int, float))},
+                                },
+                                step=0,
+                            )
+                        except Exception:
+                            pass
                 except Exception as h_exc:
                     print(f"[hessian] ep=0 skipped: {h_exc!r}", flush=True)
             if world_size > 1:
@@ -517,14 +528,26 @@ def train_arm_ddp(
                         diag_path.write_text(json.dumps(diag_hist, indent=2))
                     except Exception as diag_exc:
                         print(f"[diag] ep={ep_num} skipped: {diag_exc!r}", flush=True)
-                if arm in ("uniform", "d24_uniform", "d36_uniform", "d24_unit_uniform", "d36_unit_uniform") and ep_num in HESSIAN_EPOCHS:
+                h_metrics = None
+                if arm in HESSIAN_ARMS and (ep_num in HESSIAN_EPOCHS or ep_num == epochs):
                     try:
-                        record_in1k_gate_hessian(
+                        h_metrics = record_in1k_gate_hessian(
                             raw_model, val_ds, mean_t, std_t, run_dir, arm, seed, epoch=ep_num
                         )
                     except Exception as h_exc:
                         print(f"[hessian] ep={ep_num} skipped: {h_exc!r}", flush=True)
                 log_wandb_metrics(wb_run, row, diag_entry)
+                if wb_run is not None and isinstance(h_metrics, dict):
+                    try:
+                        wb_run.log(
+                            {
+                                "epoch": ep_num,
+                                **{f"hessian/{k}": v for k, v in h_metrics.items() if isinstance(v, (int, float))},
+                            },
+                            step=ep_num,
+                        )
+                    except Exception:
+                        pass
                 atomic_save(
                     {
                         "epoch": epoch + 1,
