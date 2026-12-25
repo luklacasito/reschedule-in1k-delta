@@ -162,10 +162,40 @@ def test_gate_hessian_gamma_cap_and_skip():
         )
 
 
+def test_skip_varwidth_exact_iso_flop():
+    pairs = [
+        ("skip25_iso133", "skip25_varwidth_iso133"),
+        ("d24_skip375_iso160", "d24_skip375_varwidth_iso160"),
+        ("d36_skip375_iso160", "d36_skip375_varwidth_iso160"),
+        ("d64_skip375_iso160", "d64_skip375_varwidth_iso160"),
+        ("vitb_skip25_iso133", "vitb_skip25_varwidth_iso133"),
+        ("ep300_skip25_iso400", "ep300_skip25_varwidth_iso400"),
+    ]
+    for base_arm, vw_arm in pairs:
+        b_sp = build_arm_spec(base_arm)
+        v_sp = build_arm_spec(vw_arm)
+        b_st = count_block_flops_and_params(b_sp)
+        v_st = count_block_flops_and_params(v_sp)
+        assert b_st["block_params"] == v_st["block_params"], (vw_arm, b_st, v_st)
+        assert abs(b_st["block_gflops"] - v_st["block_gflops"]) < 1e-9, (vw_arm, b_st, v_st)
+        # Verify widths actually vary across surviving sublayers
+        act_h = [h for h in v_sp["heads"] if h > 0]
+        act_m = [m for m in v_sp["mlp_dims"] if m > 0]
+        assert min(act_h) < max(act_h) and min(act_m) < max(act_m), (vw_arm, act_h, act_m)
+    m_b = DeiTSmall("d24_skip375_iso160")
+    m_v = DeiTSmall("d24_skip375_varwidth_iso160")
+    assert sum(p.numel() for p in m_b.parameters()) == sum(p.numel() for p in m_v.parameters())
+    x = torch.randn(2, 3, 224, 224)
+    out = m_v(x)
+    assert out.shape == (2, 1000) and torch.isfinite(out).all()
+    print(f"skip+varwidth OK: exact parity across all {len(pairs)} depth/scale pairs")
+
+
 if __name__ == "__main__":
     test_iso_flop_and_skip_accounting()
     test_forward_backward_all_arms()
     test_new_scale_and_horizon_arms()
+    test_skip_varwidth_exact_iso_flop()
     test_per_image_random_erasing()
     test_gate_hessian_gamma_cap_and_skip()
     print("ALL TESTS PASSED")

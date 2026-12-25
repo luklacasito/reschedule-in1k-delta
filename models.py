@@ -275,7 +275,14 @@ def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int
             n_regs=(4 if arm == "gamma_cap_reg4" else 0),
         )
 
-    if arm in ("skip25", "skip25_iso133", "skip25_iso400", "skip25_unif", "skip25_rev", "skip25_rms_cal", "skip33", "skip33_xattn_k1", "skip33_xattn_k5_reg4", "skip375", "skip375_iso160", "skip375_rev", "skip375_xattn_k5_reg4", "skip50"):
+    if arm in (
+        "skip25", "skip25_iso133", "skip25_iso400", "skip25_unif", "skip25_rev", "skip25_rms_cal",
+        "skip25_varwidth", "skip25_varwidth_iso133", "skip25_varwidth_iso400",
+        "skip33", "skip33_xattn_k1", "skip33_xattn_k5_reg4",
+        "skip375", "skip375_iso160", "skip375_rev", "skip375_xattn_k5_reg4",
+        "skip375_varwidth", "skip375_varwidth_iso160",
+        "skip50",
+    ):
         n_del = depth // 4 if "25" in arm else (depth // 3 if "33" in arm else (int(round(0.375 * depth)) if "375" in arm else depth // 2))
         ha, hm = gamma_multipliers(depth, 0.0)
         if arm.endswith("_rev"):
@@ -298,11 +305,27 @@ def build_arm_spec(arm: str, depth: int = 12, base_heads: int = 6, base_mlp: int
             ga = [x / na for x in raw_a]
             gm = [x / nm for x in raw_m]
 
+        if "varwidth" in arm:
+            # Redistribute the surviving sublayers' exact head & MLP budgets along g^2
+            act_a = [i for i, ok in enumerate(has_attn) if ok]
+            act_m = [i for i, ok in enumerate(has_mlp) if ok]
+            alloc_a = allocate_integer_budget([ga[i] * ga[i] for i in act_a], total=len(act_a) * base_heads, step=1, min_units=1)
+            alloc_m = allocate_integer_budget([gm[i] * gm[i] for i in act_m], total=len(act_m) * base_mlp, step=64, min_units=2)
+            heads = [0] * depth
+            mlps = [0] * depth
+            for i, v in zip(act_a, alloc_a):
+                heads[i] = v
+            for i, v in zip(act_m, alloc_m):
+                mlps[i] = v
+        else:
+            heads = [base_heads if ok else 0 for ok in has_attn]
+            mlps = [base_mlp if ok else 0 for ok in has_mlp]
+
         return dict(
             arm=arm,
             depth=depth,
-            heads=[base_heads if ok else 0 for ok in has_attn],
-            mlp_dims=[base_mlp if ok else 0 for ok in has_mlp],
+            heads=heads,
+            mlp_dims=mlps,
             has_attn=has_attn,
             has_mlp=has_mlp,
             gates_a=ga,

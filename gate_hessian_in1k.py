@@ -40,13 +40,20 @@ HESSIAN_ARMS = (
     "vitb_gamma_cap",
     "d24_gamma_cap_rev",
     "d36_gamma_cap_rev",
-    # Sublayer-skip schedules (ordered & reversed)
+    # Sublayer-skip schedules (ordered, varwidth, & reversed)
     "skip25_iso133",
+    "skip25_varwidth_iso133",
     "d24_skip375_iso160",
+    "d24_skip375_varwidth",
+    "d24_skip375_varwidth_iso160",
     "d36_skip375_iso160",
+    "d36_skip375_varwidth_iso160",
     "d64_skip375_iso160",
+    "d64_skip375_varwidth_iso160",
     "ep300_skip25_iso400",
+    "ep300_skip25_varwidth_iso400",
     "vitb_skip25_iso133",
+    "vitb_skip25_varwidth_iso133",
     "d24_skip375_rev",
     "d36_skip375_rev",
 )

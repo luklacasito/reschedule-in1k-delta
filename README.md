@@ -75,6 +75,16 @@ for p in sorted(glob.glob("runs/*/history.json")):
         print(f"{p.split(\"/\")[1]:28s} ep={r[\"epoch\"]:3d} top1={r[\"val_top1\"]:.2f}% ce={r[\"val_ce\"]:.4f}")
 '
 
-# Package lightweight results (histories + complete.json + gate Hessians) to send back
-tar -czf in1k_results_$(date +%Y%m%d).tar.gz runs/*/history.json runs/*/complete.json runs/*/diag_history.json runs/*/hessian_*.json runs/*/hessian_*.npz 2>/dev/null || tar -czf in1k_results_$(date +%Y%m%d).tar.gz runs/*/history.json runs/*/complete.json
+# Package lightweight results (histories + complete.json + gate Hessians + OOD eval) to send back
+tar -czf in1k_results_$(date +%Y%m%d).tar.gz runs/*/history.json runs/*/complete.json runs/*/diag_history.json runs/*/hessian_*.json runs/*/hessian_*.npz results/ood_and_generalization_eval.json 2>/dev/null || tar -czf in1k_results_$(date +%Y%m%d).tar.gz runs/*/history.json runs/*/complete.json
+```
+
+## Post-Hoc Official Val, OOD (V2/A/R), Corruptions, & Transfer Eval (~2-3 min/ckpt on 1 GPU)
+
+```bash
+# 1. Once on the login node (downloads CIFAR-100, Pets, Flowers-102, IN-V2/A/R caches so GPU nodes do zero downloads):
+/sw/rh9.4/user/python/conda-env/pytorch-2.12.1-cu130/bin/python eval_ood_and_generalization.py --download-only --cache-dir ood_eval_cache
+
+# 2. Submit 1-GPU eval over every completed checkpoint in runs/ (incremental: skips already-evaluated runs):
+sbatch --account=<YOUR-ACCOUNT> --export=ALL,DATA_DIR=/path/to/your/imagenet_fast eval_ood_delta.sbatch
 ```
