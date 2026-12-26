@@ -17,21 +17,25 @@ That automatically:
 4. Streams every epoch live to `https://wandb.ai/llama2cmu/imagenet1k-deits-residual-gates` (if `WANDB_API_KEY` is passed; otherwise saves locally to `runs/*/history.json`).
 5. Coordinates via file locks so no two jobs run the same `(arm, seed)`, automatically resumes after preemption/timeout, and immediately starts the next target when one finishes.
 
-## Default Target Queue (Non-Overlapping with Lucas's Active Runs)
+## Default Target Queue (Authoritative 53-Run Priority List)
 
-All targets are automatically coordinated via W&B (`llama2cmu/imagenet1k-deits-residual-gates`) + local `flock` locks, so anything already started or finished on another account is skipped automatically:
+`COLLAB_TARGETS` in `collaborator_delta_2gpu.sbatch` / `collaborator_deltaai_2gpu.sbatch` is the single source of truth (ignoring `AGED_REROUTE_TARGETS` in `train_ddp.py`). Workers run in exact priority order from Tier 0 down and skip anything already started/completed via `flock` + W&B:
 
-1. **Tier 1 — Remaining `L=24` (`n=3` + controls, 9 runs):**
-   - `d24_skip375_iso160` (`s2`), `d24_uniform_depth15_iso160` (`s0`), `d24_unit_depth15_iso160` (`s1, s2`), `d24_layerscale` (`s1, s2`), `d24_mlp_only_taper` (`s0`), `d24_gamma_w_rev_g` (`s0`), `d24_rev_w_gamma_g` (`s0`)
-2. **Tier 2 — `L=64` ImageNet-1K depth scaling (`s0` only, 5 core arms, auto-checkpointed on ≤60 GB GPUs):**
-   - `d64_gamma_cap`, `d64_uniform`, `d64_unit_uniform`, `d64_skip375_iso160` (`160` ep), `d64_layerscale`
-3. **Tier 3 — Remaining `L=36` core 4 arms (`n=3`, 9 runs):**
-   - `d36_layerscale` (`s0`), plus `s1` & `s2` for `d36_unit_uniform`, `d36_uniform`, `d36_gamma_cap`, `d36_skip375_iso160`
-4. **Tier 4 — Remaining `L=12` essentials (4 runs):**
-   - `skip25_iso133` (`s2`), `layerscale` (`s0`), `unit_depth9_iso133` (`s1, s2`)
-5. **Tier 5 — 300-epoch DeiT-S (`s0`, 4 core arms) + ViT-B/16 (`86.6M`, `s0`, 4 core arms) (8 runs):**
-   - `ep300_unit_uniform`, `ep300_uniform`, `ep300_gamma_cap`, `ep300_skip25_iso400` (`400` ep)
-   - `vitb_unit_uniform`, `vitb_uniform`, `vitb_gamma_cap`, `vitb_skip25_iso133`
+0. **Tier 0 — Core Combined Schedule (`skip + varwidth`, `n=3`, 12 runs — highest priority, `s0` first then `s1, s2`):**
+   - `skip25_varwidth_iso133` (`L=12`, 133 ep), `d24_skip375_varwidth_iso160` (`L=24`, 160 ep), `d24_skip375_varwidth` (`L=24`, 100 ep), `d36_skip375_varwidth_iso160` (`L=36`, 160 ep)
+1. **Tier 1 — `L=36` strong baselines + `L=24` `n=3` & controls (17 runs):**
+   - `d36_layerscale`, `d36_layerscale_dp03`, `d36_uniform_dp03`, `d36_uniform_depth22_iso160` (`s0`)
+   - `d24_unit_uniform`, `d24_uniform`, `d24_gamma_cap`, `d24_gamma_cap_rev`, `d24_skip375_iso160` (`s2`)
+   - `d24_uniform_depth15_iso160` (`s0`), `d24_unit_depth15_iso160` (`s1, s2`), `d24_layerscale` (`s1, s2`), `d24_mlp_only_taper` (`s0`), `d24_gamma_w_rev_g` (`s0`), `d24_rev_w_gamma_g` (`s0`)
+2. **Tier 2 — `L=64` ImageNet-1K depth scaling (`s0` only, 6 arms, auto-checkpointed on <=60 GB GPUs):**
+   - `d64_gamma_cap`, `d64_skip375_varwidth_iso160` (160 ep), `d64_uniform`, `d64_unit_uniform`, `d64_skip375_iso160` (160 ep), `d64_layerscale`
+3. **Tier 3 — Remaining `L=36` core 4 arms (`n=3`, 8 runs):**
+   - `s1` & `s2` for `d36_unit_uniform`, `d36_uniform`, `d36_gamma_cap`, `d36_skip375_iso160`
+4. **Tier 4 — Remaining `L=12` essentials (3 runs):**
+   - `layerscale` (`s0`), `unit_depth9_iso133` (`s1, s2`)
+5. **Tier 5 — 300-epoch DeiT-S + ViT-B/16 (`86.6M`) (`s0`, 7 runs):**
+   - `ep300_unit_uniform`, `ep300_gamma_cap`, `ep300_skip25_iso400`, `ep300_skip25_varwidth_iso400`
+   - `vitb_unit_uniform`, `vitb_skip25_iso133`, `vitb_skip25_varwidth_iso133`
 
 *(If you already cloned this repo before, just run `git pull` before launching — e.g. `N_JOBS=16 WANDB_API_KEY="<key>" bash launch_collaborator_delta.sh`.)*
 
