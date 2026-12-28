@@ -21,8 +21,8 @@ That automatically:
 
 `COLLAB_TARGETS` in `collaborator_delta_2gpu.sbatch` / `collaborator_deltaai_2gpu.sbatch` is the single source of truth (ignoring `AGED_REROUTE_TARGETS` in `train_ddp.py`). Workers run in exact priority order from Tier 0 down and skip anything already started/completed via `flock` + W&B:
 
-0. **Tier 0 — Core Combined Schedule (`skip + varwidth`, `n=3`, 12 runs — highest priority, `s0` first then `s1, s2`):**
-   - `skip25_varwidth_iso133` (`L=12`, 133 ep), `d24_skip375_varwidth_iso160` (`L=24`, 160 ep), `d24_skip375_varwidth` (`L=24`, 100 ep), `d36_skip375_varwidth_iso160` (`L=36`, 160 ep)
+0. **Tier 0 — Core Combined Schedule (`skip + varwidth`, `n=3` iso-FLOP + `s0` 100-ep, 10 runs — highest priority, `s0` first then `s1, s2`):**
+   - `skip25_varwidth_iso133` (`L=12`, 133 ep, `s0..s2`), `d24_skip375_varwidth_iso160` (`L=24`, 160 ep, `s0..s2`), `d24_skip375_varwidth` (`L=24`, 100 ep, `s0` only), `d36_skip375_varwidth_iso160` (`L=36`, 160 ep, `s0..s2`)
 1. **Tier 1 — `L=36` strong baselines + `L=24` `n=3` & controls (17 runs):**
    - `d36_layerscale`, `d36_layerscale_dp03`, `d36_uniform_dp03`, `d36_uniform_depth22_iso160` (`s0`)
    - `d24_unit_uniform`, `d24_uniform`, `d24_gamma_cap`, `d24_gamma_cap_rev`, `d24_skip375_iso160` (`s2`)
