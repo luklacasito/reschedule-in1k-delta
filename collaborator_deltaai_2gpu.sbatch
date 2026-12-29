@@ -42,14 +42,14 @@ if [[ ! -f "$DATA_DIR/READY.json" ]]; then
     exit 1
 fi
 
-# Authoritative 53-run priority queue (all untouched; 4 already-finished runs removed; W&B claim check also guards):
-# Tier 0 (10): Core skip+varwidth depth-scaling curve (L=12, L=24 iso160 & s0 100ep, L=36 iso160, n=3: s0 first then s1/s2)
-# Tier 1 (17): L=36 strong baselines (LayerScale, LayerScale+DP0.3, Uniform+DP0.3, 22-block iso-param) + L=24 s2 + controls
-# Tier 2 (6):  L=64 depth scaling (s0: gamma_cap, skip375_varwidth_iso160, uniform, unit_uniform, skip375_iso160, layerscale)
-# Tier 3 (8):  L=36 n=3 core 4 arms (unit_uniform, uniform, gamma_cap, skip375_iso160 s1/s2)
+# Authoritative 43-run priority queue (future varwidth runs dropped; L=36 s1/s2 + L=64 promoted to top):
+# Tier 0 (10): Core skip+varwidth depth-scaling curve (already done/running: L=12, L=24, L=36)
+# Tier 1 (8):  L=36 n=3 core 4 arms (gamma_cap, uniform, unit_uniform, skip375_iso160 s1 then s2 — Figure 3 SE bars!)
+# Tier 2 (5):  L=64 depth scaling (s0: gamma_cap, skip375_iso160, uniform, unit_uniform, layerscale)
+# Tier 3 (13): L=36 strong baselines (LayerScale, LayerScale+DP0.3, Uniform+DP0.3, 22-block) + L=24 controls
 # Tier 4 (3):  L=12 n=3 essentials (layerscale s0, unit_depth9_iso133 s1/s2)
-# Tier 5 (7):  300-ep DeiT-S (s0: unit_uniform, gamma_cap, skip25_iso400, skip25_varwidth_iso400) + ViT-B/16 (s0: unit_uniform, skip25_iso133, skip25_varwidth_iso133)
-export COLLAB_TARGETS="${COLLAB_TARGETS:-skip25_varwidth_iso133:0:133,d24_skip375_varwidth_iso160:0:160,d24_skip375_varwidth:0:100,d36_skip375_varwidth_iso160:0:160,skip25_varwidth_iso133:1:133,d24_skip375_varwidth_iso160:1:160,d36_skip375_varwidth_iso160:1:160,skip25_varwidth_iso133:2:133,d24_skip375_varwidth_iso160:2:160,d36_skip375_varwidth_iso160:2:160,d36_layerscale:0:100,d36_layerscale_dp03:0:100,d36_uniform_dp03:0:100,d36_uniform_depth22_iso160:0:160,d24_unit_uniform:2:100,d24_uniform:2:100,d24_gamma_cap:2:100,d24_gamma_cap_rev:2:100,d24_skip375_iso160:2:160,d24_uniform_depth15_iso160:0:160,d24_unit_depth15_iso160:1:160,d24_unit_depth15_iso160:2:160,d24_layerscale:1:100,d24_layerscale:2:100,d24_mlp_only_taper:0:100,d24_gamma_w_rev_g:0:100,d24_rev_w_gamma_g:0:100,d64_gamma_cap:0:100,d64_skip375_varwidth_iso160:0:160,d64_uniform:0:100,d64_unit_uniform:0:100,d64_skip375_iso160:0:160,d64_layerscale:0:100,d36_unit_uniform:1:100,d36_uniform:1:100,d36_gamma_cap:1:100,d36_skip375_iso160:1:160,d36_unit_uniform:2:100,d36_uniform:2:100,d36_gamma_cap:2:100,d36_skip375_iso160:2:160,layerscale:0:100,unit_depth9_iso133:1:133,unit_depth9_iso133:2:133,ep300_unit_uniform:0:300,ep300_gamma_cap:0:300,ep300_skip25_iso400:0:400,ep300_skip25_varwidth_iso400:0:400,vitb_unit_uniform:0:100,vitb_skip25_iso133:0:133,vitb_skip25_varwidth_iso133:0:133}"
+# Tier 5 (4):  300-ep DeiT-S (unit_uniform, skip25_iso400) + ViT-B/16 (unit_uniform, skip25_iso133)
+export COLLAB_TARGETS="${COLLAB_TARGETS:-skip25_varwidth_iso133:0:133,d24_skip375_varwidth_iso160:0:160,d24_skip375_varwidth:0:100,d36_skip375_varwidth_iso160:0:160,skip25_varwidth_iso133:1:133,d24_skip375_varwidth_iso160:1:160,d36_skip375_varwidth_iso160:1:160,skip25_varwidth_iso133:2:133,d24_skip375_varwidth_iso160:2:160,d36_skip375_varwidth_iso160:2:160,d36_gamma_cap:1:100,d36_uniform:1:100,d36_unit_uniform:1:100,d36_skip375_iso160:1:160,d36_gamma_cap:2:100,d36_uniform:2:100,d36_unit_uniform:2:100,d36_skip375_iso160:2:160,d64_gamma_cap:0:100,d64_skip375_iso160:0:160,d64_uniform:0:100,d64_unit_uniform:0:100,d64_layerscale:0:100,d36_layerscale:0:100,d36_layerscale_dp03:0:100,d36_uniform_dp03:0:100,d36_uniform_depth22_iso160:0:160,d24_skip375_iso160:2:160,d24_uniform_depth15_iso160:0:160,d24_unit_depth15_iso160:1:160,d24_unit_depth15_iso160:2:160,d24_layerscale:1:100,d24_layerscale:2:100,d24_mlp_only_taper:0:100,d24_gamma_w_rev_g:0:100,d24_rev_w_gamma_g:0:100,layerscale:0:100,unit_depth9_iso133:1:133,unit_depth9_iso133:2:133,ep300_unit_uniform:0:300,ep300_skip25_iso400:0:400,vitb_unit_uniform:0:100,vitb_skip25_iso133:0:133}"
 
 # Stream to Lucas's W&B project if WANDB_API_KEY (or ~/.netrc) is present; otherwise disable cleanly
 unset WANDB_SERVICE WANDB_RUN_ID WANDB_RESUME
