@@ -13,6 +13,7 @@ os.environ["CXX"] = "g++"
 os.environ["CC"] = "gcc"
 
 import argparse
+import datetime
 import fcntl
 import json
 import platform
@@ -155,12 +156,14 @@ def _is_lock_free(lock_path: Path) -> bool:
         fp.close()
 
 
-def _is_claimed_remotely_on_wandb(arm: str, seed: int, run_root: Path) -> bool:
+def _is_claimed_remotely_on_wandb(arm: str, seed: int, run_root: Path, target_epochs: int = 100) -> bool:
     """Return True if another account/machine already started or finished this run on W&B.
 
     If a local recovery.pt already exists in run_root, we own this run locally and
     must resume it (return False). Otherwise, check W&B for deterministic run_id
     `in1k_{arm}_s{seed}` so two independent accounts never duplicate each other's work.
+    Crashed/failed remote runs that did not complete `target_epochs` are treated as
+    unclaimed so transient ep-0 crashes never permanently orphan a target.
     """
     if (run_root / f"{arm}-s{seed}" / "recovery.pt").is_file():
         return False
@@ -176,9 +179,18 @@ def _is_claimed_remotely_on_wandb(arm: str, seed: int, run_root: Path) -> bool:
         run_id = f"in1k_{arm}_s{seed}"
         api = wandb.Api(timeout=10)
         run = api.run(f"{entity}/{project}/{run_id}")
-        # If the run exists on W&B and wasn't created locally, another machine owns it.
-        state = getattr(run, "state", "unknown")
-        print(f"[wandb-claim] Skipping {arm}-s{seed}: already claimed on W&B ({entity}/{project}/{run_id}, state={state})", flush=True)
+        state = str(getattr(run, "state", "unknown")).lower()
+        logged_ep = int(run.summary.get("epoch", 0) or 0) if getattr(run, "summary", None) else 0
+        if state in ("failed", "crashed", "killed") and logged_ep < target_epochs:
+            print(
+                f"[wandb-claim] Allowing retry for {arm}-s{seed}: remote W&B run is {state} at ep {logged_ep}/{target_epochs}",
+                flush=True,
+            )
+            return False
+        print(
+            f"[wandb-claim] Skipping {arm}-s{seed}: already claimed on W&B ({entity}/{project}/{run_id}, state={state}, ep={logged_ep})",
+            flush=True,
+        )
         return True
     except Exception:
         # Run does not exist (404) or W&B unreachable -> treat as unclaimed.
@@ -191,7 +203,7 @@ def _select_aged_reroute_target(run_root: Path):
     for t_arm, t_seed, t_epochs in _get_reroute_targets():
         if (run_root / f"{t_arm}-s{t_seed}" / "complete.json").is_file():
             continue
-        if _is_claimed_remotely_on_wandb(t_arm, t_seed, run_root):
+        if _is_claimed_remotely_on_wandb(t_arm, t_seed, run_root, target_epochs=t_epochs):
             continue
         all_done = False
         if _is_lock_free(run_root / "locks" / f"{t_arm}-s{t_seed}.lock"):
@@ -233,7 +245,7 @@ def train_arm_ddp(
         backend = "nccl" if torch.cuda.is_available() else "gloo"
         if torch.cuda.is_available():
             torch.cuda.set_device(local_rank)
-        dist.init_process_group(backend=backend, init_method="env://")
+        dist.init_process_group(backend=backend, init_method="env://", timeout=datetime.timedelta(minutes=45))
 
     device = torch.device(f"cuda:{local_rank}" if torch.cuda.is_available() else "cpu")
     assert global_batch_size % world_size == 0, f"global_batch_size={global_batch_size} not divisible by world_size={world_size}"
@@ -255,6 +267,7 @@ def train_arm_ddp(
         return
 
     # Rank 0 acquires non-blocking Lustre flock and broadcasts acquisition status
+    wb_run = None
     lock_fp = None
     acquired = torch.tensor([1], device=device, dtype=torch.int64)
     if is_main:
@@ -618,6 +631,11 @@ def train_arm_ddp(
         if world_size > 1:
             dist.barrier()
     finally:
+        if wb_run is not None:
+            try:
+                wb_run.finish()
+            except Exception:
+                pass
         if lock_fp is not None:
             try:
                 fcntl.flock(lock_fp.fileno(), fcntl.LOCK_UN)
@@ -641,7 +659,7 @@ def _run_aged_reroute_loop(args: argparse.Namespace) -> None:
         backend = "nccl" if torch.cuda.is_available() else "gloo"
         if torch.cuda.is_available():
             torch.cuda.set_device(local_rank)
-        dist.init_process_group(backend=backend, init_method="env://")
+        dist.init_process_group(backend=backend, init_method="env://", timeout=datetime.timedelta(minutes=45))
 
     t_alloc0 = time.monotonic()
     try:

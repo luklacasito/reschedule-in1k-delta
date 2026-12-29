@@ -350,8 +350,9 @@ class DropPath(nn.Module):
             return x
         keep_prob = 1.0 - self.drop_prob
         shape = (x.shape[0],) + (1,) * (x.ndim - 1)
-        mask = x.new_empty(shape).bernoulli_(keep_prob)
-        return x.div(keep_prob) * mask
+        # Out-of-place rand < keep_prob avoids PyTorch 2.12 Inductor bug on aten.bernoulli_.float
+        mask = (torch.rand(shape, dtype=torch.float32, device=x.device) < keep_prob).to(x.dtype)
+        return x * (mask * (1.0 / keep_prob))
 
 
 class FlashAttentionBranch(nn.Module):
@@ -749,6 +750,7 @@ def init_wandb_run(project: str, run_id: str, name: str, config: Dict[str, objec
             id=run_id,
             name=name,
             resume="allow",
+            reinit="finish_previous",
             config=config,
             settings=wandb.Settings(init_timeout=30),
         )
