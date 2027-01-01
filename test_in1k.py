@@ -138,11 +138,16 @@ def test_gate_hessian_gamma_cap_and_skip():
     y = torch.tensor([10, 500])
     for arm in ("uniform", "gamma_cap", "skip25"):
         m = DeiTSmall(arm)
-        loss, grad, H = exact_gate_hessian_in1k(m, x, y, g0_val=None, chunk_size=2)
+        loss, grad, H, gb, Hb, bs = exact_gate_hessian_in1k(
+            m, x, y, g0_val=None, chunk_size=1, return_batches=True, save_batch_size=1
+        )
         L = len(m.blocks)
         assert np.isfinite(loss)
         assert grad.shape == (2 * L,) and np.all(np.isfinite(grad))
         assert H.shape == (2 * L, 2 * L) and np.all(np.isfinite(H))
+        assert Hb.shape == (2, 2 * L, 2 * L) and bs.tolist() == [1, 1]
+        assert np.allclose(Hb.mean(axis=0), H, atol=1e-5)
+        assert np.allclose(gb.mean(axis=0), grad, atol=1e-5)
         assert np.allclose(H, H.T, atol=1e-6)
         act_a = [bool(b.has_attn) for b in m.blocks]
         act_m = [bool(b.has_mlp) for b in m.blocks]

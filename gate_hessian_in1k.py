@@ -21,21 +21,18 @@ from torch.nn.attention import SDPBackend, sdpa_kernel
 HESSIAN_EPOCHS = (0, 1, 5, 10, 25, 75, 100)
 
 HESSIAN_ARMS = (
-    # Uniform & unit-uniform baselines
+    # Uniform & unit-uniform baselines (L <= 36; L=64 omitted to avoid FP32 double-backward OOM on 40GB A100)
     "uniform",
     "d24_uniform",
     "d36_uniform",
-    "d64_uniform",
     "d24_unit_uniform",
     "d36_unit_uniform",
-    "d64_unit_uniform",
     "ep300_uniform",
     "vitb_uniform",
     # Cosine width+gate schedules (ordered & reversed)
     "gamma_cap",
     "d24_gamma_cap",
     "d36_gamma_cap",
-    "d64_gamma_cap",
     "ep300_gamma_cap",
     "vitb_gamma_cap",
     "d24_gamma_cap_rev",
@@ -48,8 +45,6 @@ HESSIAN_ARMS = (
     "d24_skip375_varwidth_iso160",
     "d36_skip375_iso160",
     "d36_skip375_varwidth_iso160",
-    "d64_skip375_iso160",
-    "d64_skip375_varwidth_iso160",
     "ep300_skip25_iso400",
     "ep300_skip25_varwidth_iso400",
     "vitb_skip25_iso133",
@@ -220,13 +215,18 @@ def exact_gate_hessian_in1k(
     sub_y: torch.Tensor,
     g0_val: float | Sequence[float] | None = None,
     chunk_size: int | None = None,
-) -> tuple[float, np.ndarray, np.ndarray]:
+    return_batches: bool = False,
+    save_batch_size: int = 50,
+) -> tuple[float, np.ndarray, np.ndarray] | tuple[float, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Compute exact (val_loss, grad[2L], H[2L, 2L]) in pure IEEE float32 via double-backward.
 
     `g0_val` may be:
       - None: uses the model's exact per-layer `(gates_a + gates_m)` from `raw_model.spec`.
       - Sequence of length 2L: explicit per-layer gate vector `(gates_a + gates_m)`.
       - float: uniform scalar gate value (backward-compatible with earlier calls).
+    When `return_batches=True`, also returns `(grad_batches, H_batches, batch_sizes)` grouped
+    into batches of `save_batch_size` images so image-sampling variance can be decomposed
+    directly from the saved `.npz` archive.
     """
     was_training = raw_model.training
     raw_model.eval()
@@ -251,6 +251,13 @@ def exact_gate_hessian_in1k(
     grad_sum = torch.zeros(2 * L, dtype=torch.float64, device=device)
     hess_sum = torch.zeros((2 * L, 2 * L), dtype=torch.float64, device=device)
 
+    grad_batches: list[np.ndarray] = []
+    hess_batches: list[np.ndarray] = []
+    batch_sizes: list[int] = []
+    cur_g = torch.zeros(2 * L, dtype=torch.float64, device=device)
+    cur_h = torch.zeros((2 * L, 2 * L), dtype=torch.float64, device=device)
+    cur_n = 0
+
     prev_tf32_mm = torch.backends.cuda.matmul.allow_tf32
     prev_tf32_cudnn = torch.backends.cudnn.allow_tf32
     torch.backends.cuda.matmul.allow_tf32 = False
@@ -262,6 +269,7 @@ def exact_gate_hessian_in1k(
             for start in range(0, n_total, chunk_size):
                 xb = sub_x[start : start + chunk_size].to(device, non_blocking=True)
                 yb = sub_y[start : start + chunk_size].to(device, non_blocking=True)
+                bsz = int(len(yb))
 
                 g = torch.tensor(g0_list, dtype=torch.float32, device=device, requires_grad=True)
                 logits = forward_with_gates_in1k(raw_model, xb, g)
@@ -269,13 +277,30 @@ def exact_gate_hessian_in1k(
                 grad = torch.autograd.grad(loss, g, create_graph=True)[0]
 
                 loss_sum += float(loss.detach().item())
-                grad_sum += grad.detach().to(torch.float64)
+                g_f64 = grad.detach().to(torch.float64)
+                grad_sum += g_f64
 
+                h_chunk = torch.zeros((2 * L, 2 * L), dtype=torch.float64, device=device)
                 for pos, k in enumerate(active_idxs):
                     retain = pos < len(active_idxs) - 1
                     row_k = torch.autograd.grad(grad[k], g, retain_graph=retain, allow_unused=True)[0]
                     if row_k is not None:
-                        hess_sum[k] += row_k.detach().to(torch.float64)
+                        h_chunk[k] = row_k.detach().to(torch.float64)
+                hess_sum += h_chunk
+
+                if return_batches:
+                    cur_g += g_f64
+                    cur_h += h_chunk
+                    cur_n += bsz
+                    if cur_n >= save_batch_size or (start + chunk_size) >= n_total:
+                        hb = (cur_h / cur_n).cpu().numpy()
+                        hb = 0.5 * (hb + hb.T)
+                        grad_batches.append((cur_g / cur_n).cpu().numpy().astype(np.float32))
+                        hess_batches.append(hb.astype(np.float32))
+                        batch_sizes.append(cur_n)
+                        cur_g.zero_()
+                        cur_h.zero_()
+                        cur_n = 0
     finally:
         torch.backends.cuda.matmul.allow_tf32 = prev_tf32_mm
         torch.backends.cudnn.allow_tf32 = prev_tf32_cudnn
@@ -291,6 +316,15 @@ def exact_gate_hessian_in1k(
     rel_asym = asym / max(1.0, float(np.max(np.abs(mean_hess))))
     assert rel_asym < 1e-4, f"Hessian relative asymmetry too large: {rel_asym} (abs={asym})"
     mean_hess = 0.5 * (mean_hess + mean_hess.T)
+    if return_batches:
+        return (
+            mean_loss,
+            mean_grad,
+            mean_hess,
+            np.stack(grad_batches, axis=0),
+            np.stack(hess_batches, axis=0),
+            np.asarray(batch_sizes, dtype=np.int32),
+        )
     return mean_loss, mean_grad, mean_hess
 
 
@@ -298,12 +332,18 @@ def build_val_subset_in1k(
     val_ds: Any,
     mean_t: torch.Tensor,
     std_t: torch.Tensor,
-    n_samples: int = 500,
+    n_samples: int = 1000,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Deterministic evenly strided subset of internal validation set (stays on CPU until chunked)."""
+    """Deterministic class-strided, deterministically shuffled subset of internal val set.
+
+    Shuffling ensures each 50-image batch is an i.i.d. sample across all 1,000 classes so
+    batch-to-batch Hessian variance directly estimates image-sampling uncertainty.
+    """
     n_avail = len(val_ds)
     n_take = min(n_samples, n_avail)
-    idxs = np.linspace(0, n_avail - 1, n_take, dtype=int).tolist()
+    idxs = np.linspace(0, n_avail - 1, n_take, dtype=int)
+    rng = np.random.default_rng(20261201)
+    idxs = rng.permutation(idxs).tolist()
     xs = torch.stack([val_ds[i][0] for i in idxs], dim=0).to(torch.float32).div_(255.0)
     ys = torch.tensor([int(val_ds[i][1]) for i in idxs], dtype=torch.long)
     m_cpu = mean_t.detach().cpu().to(torch.float32)
@@ -321,10 +361,11 @@ def record_in1k_gate_hessian(
     arm: str,
     seed: int,
     epoch: int,
-    n_samples: int = 500,
+    n_samples: int = 1000,
     chunk_size: int | None = None,
+    save_batch_size: int = 50,
 ) -> dict[str, Any]:
-    """Measure and incrementally persist exact 2L x 2L gate Hessian at `epoch`."""
+    """Measure and incrementally persist exact 2L x 2L gate Hessian + per-batch Hessians at `epoch`."""
     json_path = run_dir / f"hessian_{arm}_s{seed}.json"
     npz_path = run_dir / f"hessian_{arm}_s{seed}.npz"
 
@@ -345,13 +386,35 @@ def record_in1k_gate_hessian(
     active_m = [bool(blk.has_mlp) for blk in raw_model.blocks]
 
     sub_x, sub_y = build_val_subset_in1k(val_ds, mean_t, std_t, n_samples=n_samples)
-    h_loss, grad, H = exact_gate_hessian_in1k(
-        raw_model, sub_x, sub_y, g0_val=gates_a + gates_m, chunk_size=chunk_size
+    h_loss, grad, H, grad_b, H_b, b_sizes = exact_gate_hessian_in1k(
+        raw_model,
+        sub_x,
+        sub_y,
+        g0_val=gates_a + gates_m,
+        chunk_size=chunk_size,
+        return_batches=True,
+        save_batch_size=save_batch_size,
     )
     metrics = analyze_hessian(grad, H, active_a=active_a, active_m=active_m)
     metrics["epoch"] = int(epoch)
     metrics["val_ce_sub"] = round(float(h_loss), 5)
     metrics["n_samples"] = int(len(sub_y))
+    metrics["n_batches"] = int(len(b_sizes))
+    if len(b_sizes) >= 2:
+        # Image-sampling SE across batches for delta_K and mean_K_fwd / mean_K_rev
+        L = len(raw_model.blocks)
+        act_a_arr = np.asarray(active_a, dtype=bool)
+        act_m_arr = np.asarray(active_m, dtype=bool)
+        ap_mask = np.outer(act_m_arr, act_a_arr)
+        up_m = np.triu(np.ones((L, L), dtype=bool), k=1) & ap_mask
+        lo_m = np.tril(np.ones((L, L), dtype=bool), k=-1) & ap_mask
+        b_fwd = np.array([float(np.mean((-hb[L:, :L])[up_m])) for hb in H_b]) if up_m.any() else np.array([])
+        b_rev = np.array([float(np.mean((-hb[L:, :L])[lo_m])) for hb in H_b]) if lo_m.any() else np.array([])
+        if b_fwd.size >= 2 and b_rev.size >= 2:
+            b_dk = b_fwd - b_rev
+            metrics["img_se_delta_K"] = round(float(np.std(b_dk, ddof=1) / np.sqrt(len(b_dk))), 6)
+            metrics["img_se_K_fwd"] = round(float(np.std(b_fwd, ddof=1) / np.sqrt(len(b_fwd))), 6)
+            metrics["img_se_K_rev"] = round(float(np.std(b_rev, ddof=1) / np.sqrt(len(b_rev))), 6)
     metrics["hessian_s"] = round(time.monotonic() - t0, 1)
 
     npz_arrays: dict[str, np.ndarray] = {}
@@ -365,6 +428,9 @@ def record_in1k_gate_hessian(
     npz_arrays["active_m"] = np.asarray(active_m, dtype=np.bool_)
     npz_arrays[f"grad_ep{epoch}"] = grad
     npz_arrays[f"H_ep{epoch}"] = H
+    npz_arrays[f"grad_batches_ep{epoch}"] = grad_b
+    npz_arrays[f"H_batches_ep{epoch}"] = H_b
+    npz_arrays[f"batch_sizes_ep{epoch}"] = b_sizes
     tmp_npz = npz_path.with_suffix(".tmp.npz")
     np.savez_compressed(tmp_npz, **npz_arrays)
     tmp_npz.replace(npz_path)
