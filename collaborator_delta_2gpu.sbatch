@@ -1,8 +1,8 @@
 #!/bin/bash
 # Cooperative 2xA100 DDP worker on NCSA Delta for ImageNet-1K DeiT-S (L=36 & L=24).
 # Exact 512 global batch (256/GPU), torch.compile, BF16, fused AdamW, atomic per-epoch resume.
-# Locked to 1.0x (gpuA100x4) and 0.5x (gpuA100x4-preempt) partitions, excluding gpuc02.
-#SBATCH -p gpuA100x4,gpuA100x4-preempt
+# Prefer half-price preemptible partitions (0.25x A40 / 0.50x A100) with fallback to standard A40/A100, excluding gpuc02.
+#SBATCH -p gpuA40x4-preempt,gpuA100x4-preempt,gpuA40x4,gpuA100x4
 #SBATCH --exclude=gpuc02
 #SBATCH --nodes=1
 #SBATCH --ntasks=1

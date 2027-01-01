@@ -22,7 +22,7 @@ else
     CLUSTER="delta"
     SBATCH_FILE="collaborator_delta_2gpu.sbatch"
     ACCT_PATTERN="delta-gpu$"
-    HW_DESC="2xA100 (gpuA100x4 1.0x / gpuA100x4-preempt 0.5x, excluding gpuc02)"
+    HW_DESC="2xA40/A100 (gpuA40x4-preempt 0.25x, gpuA100x4-preempt 0.50x, fallback gpuA40x4/gpuA100x4, excl. gpuc02)"
     PREFIX="resched-2g"
 fi
 
@@ -66,11 +66,17 @@ else
     echo "  W&B      : disabled (pass WANDB_API_KEY=... to stream live to ${WANDB_ENTITY}/${WANDB_PROJECT})"
 fi
 
+PART_ARGS=()
+if [[ -n "${PARTITIONS:-}" ]]; then
+    PART_ARGS=(-p "$PARTITIONS")
+fi
+
 for i in $(seq -w 1 "$N_JOBS"); do
     sbatch \
         -A "$ACCOUNT" \
         -J "${PREFIX}-${i}" \
         --time="$TIME_LIMIT" \
+        "${PART_ARGS[@]}" \
         --export="ALL,REPO_DIR=${REPO_DIR},RUN_ROOT=${RUN_ROOT},DATA_DIR=${DATA_DIR},WANDB_ENTITY=${WANDB_ENTITY},WANDB_PROJECT=${WANDB_PROJECT}" \
         "$SBATCH_FILE"
 done
