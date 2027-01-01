@@ -392,6 +392,10 @@ def train_arm_ddp(
             if is_main:
                 print(f"[in1k-ddp] Resumed {arm}-s{seed} from epoch {start_epoch}/{epochs}", flush=True)
 
+        if use_compile and device.type == "cuda":
+            # Avoid PyTorch 2.12.1 DDPOptimizer submod-split crash on scalar float gates (L>=36):
+            # AttributeError: 'float' object has no attribute 'meta' in aot_autograd pre_compile.
+            torch._dynamo.config.optimize_ddp = False
         ddp_model = (
             DDP(raw_model, device_ids=[local_rank] if device.type == "cuda" else None)
             if world_size > 1
